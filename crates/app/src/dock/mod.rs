@@ -393,6 +393,7 @@ impl Dock {
                 Some(hi),
                 None,
             )?;
+            crate::touch::register(hwnd);
             let display = crate::display::selected();
             let dpi = display.dpi() * crate::prefs::ui_scale();
             let screen = display.size();
@@ -2673,6 +2674,9 @@ fn xy(lp: LPARAM) -> (f32, f32) {
 }
 
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    if let Some(result) = crate::touch::handle_message(hwnd, msg, wp, lp, proc, false) {
+        return result;
+    }
     match msg {
         WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
         WM_MOUSEMOVE => {

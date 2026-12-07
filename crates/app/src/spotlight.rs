@@ -501,6 +501,7 @@ fn create(comp: &Compositor, mode: Mode) -> windows_core::Result<Box<Spot>> {
         glass,
         true,
     )?;
+    crate::touch::register(popup.hwnd);
     popup.set_rect(work.left + screen.0 / 2, work.top + screen.1 / 2, 10, 10)?;
     let dpi = fit_scale(
         unsafe { GetDpiForWindow(popup.hwnd) }.max(96) as f32 / 96.0,
@@ -2736,6 +2737,9 @@ fn ctrl_down() -> bool {
 }
 
 unsafe extern "system" fn spot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    if let Some(result) = crate::touch::handle_message(hwnd, msg, wp, lp, spot_proc, true) {
+        return result;
+    }
     match msg {
         WM_SETTINGCHANGE | WM_THEMECHANGED | WM_POWERBROADCAST => {
             with_spot(Spot::refresh_appearance);

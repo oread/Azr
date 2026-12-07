@@ -31,6 +31,7 @@ mod stage;
 mod strip;
 mod switcher;
 mod topmost;
+mod touch;
 mod trayapps;
 mod updates;
 mod widgets;

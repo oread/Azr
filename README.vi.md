@@ -19,7 +19,7 @@ Azr là ứng dụng tùy biến giao diện dành cho **Windows 11**, lấy c�
 
 ## Tính năng chính
 
-- **Dock và Launchpad:** Truy cập ứng dụng thường dùng, xem danh sách ứng dụng, mở thư mục Tải xuống và Thùng rác. Dock hỗ trợ phóng to khi rê chuột và tùy chỉnh cách hiển thị biểu tượng.
+- **Dock và Launchpad:** Truy cập ứng dụng thường dùng, xem danh sách ứng dụng, mở thư mục Tải xuống và Thùng rác. Trên màn hình cảm ứng, có thể chạm/kéo điều khiển và vuốt để cuộn. Dock hỗ trợ phóng to khi rê chuột và tùy chỉnh cách hiển thị biểu tượng.
 - **Dynamic Island:** Hiển thị đồng hồ và cung cấp không gian tương tác với nhạc, hẹn giờ và tệp. Bảng có thể mở rộng để thao tác rồi thu gọn khi không sử dụng.
 - **Thanh menu và điều khiển nhanh:** Theo dõi trạng thái hệ thống, truy cập các điều khiển âm thanh, hiển thị và kết nối. Có thể sắp xếp các điều khiển theo thói quen sử dụng.
 - **Widget màn hình nền:** Đặt đồng hồ, lịch, thông tin pin và mức sử dụng hệ thống trên desktop để theo dõi trực tiếp.
