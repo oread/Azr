@@ -311,6 +311,9 @@ fn finish(hwnd: HWND, accepted: bool) {
 }
 
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if let Some(result) = crate::touch::handle_message(hwnd, msg, wparam, lparam, proc, false) {
+        return result;
+    }
     match msg {
         WM_CLOSE => finish(hwnd, false),
         WM_KEYDOWN => match wparam.0 {

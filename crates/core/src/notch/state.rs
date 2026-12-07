@@ -64,6 +64,7 @@ pub fn step(mode: Mode, ev: Event, open_on: OpenOn, hovering: bool) -> Mode {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Activity {
+    Notification,
     TimerEnding,
     Download,
     Player,
@@ -77,6 +78,7 @@ pub enum Activity {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Live {
+    pub notification: bool,
     pub media: bool,
     pub playing: bool,
     pub lyric_line: bool,
@@ -90,6 +92,9 @@ pub struct Live {
 }
 
 pub fn activity(l: &Live) -> Option<Activity> {
+    if l.notification {
+        return Some(Activity::Notification);
+    }
     if l.timer_left_s.is_some_and(|s| s <= 60) {
         return Some(Activity::TimerEnding);
     }
@@ -165,6 +170,7 @@ pub const PEEK_GROW: (f32, f32) = (16.0, 4.0);
 pub fn size(l: Look, dpi: f32) -> Size {
     let (mut w, mut h, mut r): (f32, f32, f32) = match l.view {
         View::Rest => (184.0, 30.0, 15.0),
+        View::Compact(Activity::Notification) => (420.0, 66.0, 22.0),
         View::Compact(Activity::Lyrics) => (420.0, 32.0, 16.0),
         View::Compact(Activity::Glance) => (220.0, 30.0, 15.0),
         View::Compact(Activity::Download) => (300.0, 36.0, 18.0),
@@ -299,6 +305,7 @@ mod tests {
     #[test]
     fn activity_priority() {
         let base = Live {
+            notification: false,
             media: true,
             playing: true,
             lyric_line: true,
@@ -311,6 +318,14 @@ mod tests {
             wide_music: false,
         };
         assert_eq!(activity(&base), Some(Activity::TimerEnding));
+        assert_eq!(
+            activity(&Live {
+                notification: true,
+                ..base
+            }),
+            Some(Activity::Notification),
+            "notification is above all transient activities"
+        );
         assert_eq!(
             activity(&Live {
                 timer_left_s: Some(300),
@@ -428,6 +443,8 @@ mod tests {
         assert_eq!((rest.w, rest.h), (184.0, 30.0));
         assert_eq!((peek.w - rest.w, peek.h - rest.h), PEEK_GROW);
         let glance = size(look(Mode::Rest, Some(Activity::Glance)), 1.0);
+        let notification = size(look(Mode::Rest, Some(Activity::Notification)), 1.0);
+        assert_eq!((notification.w, notification.h), (420.0, 66.0));
         assert!(
             glance.w > rest.w && glance.w < 240.0 && glance.h == rest.h,
             "sapaan & info sedikit lebih lebar dari notch kosong"

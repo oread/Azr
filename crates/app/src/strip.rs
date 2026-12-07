@@ -18,6 +18,9 @@ struct State {
 }
 
 unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    if let Some(result) = crate::touch::handle_message(h, m, w, l, proc, false) {
+        return result;
+    }
     let st = GetWindowLongPtrW(h, GWLP_USERDATA) as *mut State;
     match m {
         WM_MOUSEMOVE if !st.is_null() => {
@@ -104,6 +107,7 @@ impl Strip {
                 })) as isize,
             );
             SetLayeredWindowAttributes(hwnd, COLORREF(0), 1, LWA_ALPHA)?;
+            crate::touch::register(hwnd);
             Ok(Strip { hwnd })
         }
     }

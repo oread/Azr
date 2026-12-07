@@ -76,6 +76,7 @@ pub struct Frame {
 }
 
 pub struct Data<'a> {
+    pub notification: Option<&'a azr_platform::notifications::Notification>,
     pub battery: Option<(u8, bool)>,
     pub timer: &'a Timer,
     pub now_ms: i64,
@@ -179,6 +180,7 @@ pub fn draw(
 ) {
     match look.view {
         View::Rest => {}
+        View::Compact(Activity::Notification) => compact_notification(p, c, f, d),
         View::Compact(Activity::Timer) | View::Compact(Activity::TimerEnding) => {
             let urgent = look.view == View::Compact(Activity::TimerEnding);
             compact_timer(p, c, f, d, urgent)
@@ -228,6 +230,72 @@ fn privacy_dots(p: &mut Painter, c: &ContainerVisual, f: Frame, (mic, cam): (boo
             );
             x -= p.px(9.0);
         }
+    }
+}
+
+fn compact_notification(p: &mut Painter, c: &ContainerVisual, f: Frame, d: &Data) {
+    let Some(notification) = d.notification else {
+        return;
+    };
+    let accent = crate::prefs::accent();
+    let icon = p.px(36.0);
+    let x = f.x0 + p.px(13.0);
+    let cy = f.h / 2.0;
+    p.rect(
+        c,
+        x,
+        cy - icon / 2.0,
+        icon,
+        icon,
+        icon / 2.0,
+        Color {
+            A: 255,
+            R: accent[0],
+            G: accent[1],
+            B: accent[2],
+        },
+    );
+    p.sym(c, Sym::Info, x + icon / 2.0, cy, 17.0, WHITE, 0.98);
+    let text_x = x + icon + p.px(12.0);
+    let width = f.x0 + f.w - text_x - p.px(16.0);
+    let app_y = cy - p.px(18.0);
+    p.text(
+        c,
+        &notification.app,
+        text_x,
+        app_y,
+        10.5,
+        650,
+        WHITE,
+        0.68,
+        Anchor::Left,
+        width,
+    );
+    p.text(
+        c,
+        &notification.title,
+        text_x,
+        app_y + p.px(15.0),
+        13.0,
+        650,
+        WHITE,
+        0.98,
+        Anchor::Left,
+        width,
+    );
+    if !notification.body.is_empty() {
+        p.text(
+            c,
+            &notification.body,
+            text_x,
+            app_y + p.px(31.0),
+            11.5,
+            450,
+            WHITE,
+            0.72,
+            Anchor::Left,
+            width,
+        );
     }
 }
 

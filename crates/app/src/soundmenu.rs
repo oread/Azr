@@ -904,6 +904,9 @@ impl SoundMenu {
 }
 
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    if let Some(result) = crate::touch::handle_message(hwnd, msg, wp, lp, proc, false) {
+        return result;
+    }
     match msg {
         WM_SOUND_CLOSE | WM_DISPLAYCHANGE => close(false),
         WM_TIMER if wp.0 == CLOSE_TIMER => finish_close(hwnd),
