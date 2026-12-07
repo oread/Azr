@@ -19,7 +19,7 @@ Azr is a desktop customization app for **Windows 11**, inspired by macOS. It add
 
 ## Main features
 
-- **Dock and Launchpad:** Access frequently used apps, browse your applications, and open Downloads or Recycle Bin. Customize icon appearance and enable magnification on hover.
+- **Dock and Launchpad:** Access frequently used apps, browse your applications, and open Downloads or Recycle Bin. Tap and drag controls, and swipe to scroll on touchscreen devices. Customize icon appearance and enable magnification on hover.
 - **Dynamic Island:** View the clock and access music controls, a timer, and a file shelf. Expand the panel to interact with it, then return it to a compact view.
 - **Menu bar and quick controls:** View system status and access sound, display, and connectivity controls. Arrange the controls around the settings you use most.
 - **Desktop widgets:** Keep a clock, calendar, battery status, and system usage visible on your desktop.

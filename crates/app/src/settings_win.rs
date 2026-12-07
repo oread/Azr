@@ -488,6 +488,7 @@ fn create(comp: &Compositor) -> windows_core::Result<()> {
         glass,
         true,
     )?;
+    crate::touch::register(popup.hwnd);
     let dpi = fitted_dpi(popup.hwnd);
     let gfx = Gfx::shared(comp)?;
     let tier = {
@@ -3136,6 +3137,9 @@ fn with_win<R>(f: impl FnOnce(&mut Win) -> R) -> Option<R> {
 }
 
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    if let Some(result) = crate::touch::handle_message(hwnd, msg, wp, lp, proc, true) {
+        return result;
+    }
     match msg {
         WM_NCHITTEST => {
             let mut r = windows::Win32::Foundation::RECT::default();
