@@ -252,6 +252,9 @@ fn xy(lp: LPARAM) -> (f32, f32) {
 }
 
 unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    if let Some(result) = crate::touch::handle_message(h, m, w, l, proc, false) {
+        return result;
+    }
     let key = h.0 as isize;
     match m {
         WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),

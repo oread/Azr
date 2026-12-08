@@ -5,7 +5,7 @@ use azr_platform::wins::{focus, overlap};
 use azr_platform::{keys, launch, log, sys};
 use std::cell::RefCell;
 use windows::core::w;
-use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -61,6 +61,51 @@ pub fn init() -> windows_core::Result<()> {
 
 pub fn raise() {
     apply();
+}
+
+pub fn touch_corner(point: POINT) -> Option<usize> {
+    const EDGE: i32 = 24;
+    let (width, height) = sys::screen_size();
+    if point.y < EDGE {
+        if point.x < EDGE {
+            Some(0)
+        } else if point.x >= width - EDGE {
+            Some(1)
+        } else {
+            None
+        }
+    } else if point.y >= height - EDGE {
+        if point.x < EDGE {
+            Some(2)
+        } else if point.x >= width - EDGE {
+            Some(3)
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+}
+
+pub fn touch_edge_swipe(index: usize, start: POINT, current: POINT) -> bool {
+    const DISTANCE: i32 = 18;
+    match index {
+        0 => current.x - start.x >= DISTANCE || current.y - start.y >= DISTANCE,
+        1 => start.x - current.x >= DISTANCE || current.y - start.y >= DISTANCE,
+        2 => current.x - start.x >= DISTANCE || start.y - current.y >= DISTANCE,
+        3 => start.x - current.x >= DISTANCE || start.y - current.y >= DISTANCE,
+        _ => false,
+    }
+}
+
+pub fn trigger_touch_corner(index: usize) {
+    if crate::fullscreen::on_selected() || overlap::primary_fullscreen(focus::foreground()) {
+        return;
+    }
+    let hot = prefs::get().hot;
+    if let Some(action) = hot.get(index) {
+        run(*action);
+    }
 }
 
 fn apply() {

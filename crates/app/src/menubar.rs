@@ -2361,6 +2361,9 @@ mod tests {
 }
 
 unsafe extern "system" fn bar_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    if let Some(result) = crate::touch::handle_message(hwnd, msg, wp, lp, bar_proc, false) {
+        return result;
+    }
     match msg {
         WM_DISPLAYCHANGE => {
             CTL.with(|c| {

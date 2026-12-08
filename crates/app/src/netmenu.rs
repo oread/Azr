@@ -525,6 +525,9 @@ impl Net {
 }
 
 unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    if let Some(result) = crate::touch::handle_message(h, m, wp, lp, proc, false) {
+        return result;
+    }
     match m {
         MENU_PICK => {
             let id = wp.0;

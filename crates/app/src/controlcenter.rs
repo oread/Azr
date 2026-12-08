@@ -18,7 +18,8 @@ use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    ReleaseCapture, SetCapture, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT, VK_BACK, VK_ESCAPE,
+    ReleaseCapture, SetCapture, SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT, VK_BACK,
+    VK_ESCAPE,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::UI::Color;
@@ -151,6 +152,7 @@ struct Gallery {
     query: String,
     cards: Vec<(Kind, Rect)>,
     cats: Vec<(Option<Category>, Rect)>,
+    search: Rect,
     done: Rect,
     scroll: f32,
     content_h: f32,
@@ -190,6 +192,7 @@ struct Cc {
     closing: bool,
     pending_remove: Option<Kind>,
     pick_up: Option<usize>,
+    pressed_control: Option<(usize, f32, f32)>,
 }
 
 const T_CLOSE: usize = 1;
@@ -264,6 +267,7 @@ pub fn init(comp: &Compositor) -> windows_core::Result<()> {
                 closing: false,
                 pending_remove: None,
                 pick_up: None,
+                pressed_control: None,
             })
         });
     }
@@ -505,6 +509,7 @@ impl Cc {
 
     fn cancel_pointer_gesture(&mut self) {
         self.pick_up = None;
+        self.pressed_control = None;
         let Some(panel) = self.panel.as_mut() else {
             return;
         };
@@ -837,6 +842,7 @@ impl Cc {
                 ) else {
                     return;
                 };
+                crate::touch::register(popup.hwnd);
                 let _ = popup.set_rect(
                     work.left + (work.right - work.left) / 2,
                     work.top + (work.bottom - work.top) / 2,
@@ -2532,6 +2538,7 @@ impl Cc {
         ) else {
             return;
         };
+        crate::touch::register(popup.hwnd);
         let _ = popup.set_rect(x, y, w, h);
         let _ = popup.panel.set_radius(26.0 * dpi);
         self.gallery = Some(Gallery {
@@ -2541,6 +2548,7 @@ impl Cc {
             query: String::new(),
             cards: vec![],
             cats: vec![],
+            search: (0.0, 0.0, 0.0, 0.0),
             done: (0.0, 0.0, 0.0, 0.0),
             scroll: 0.0,
             content_h: 0.0,
@@ -2836,6 +2844,7 @@ impl Cc {
             conts.push((done, dc, motion::HOVER_BUTTON));
         }
         if let Some(g) = self.gallery.as_mut() {
+            g.search = sb;
             g.cards = cards;
             g.cats = cats;
             g.done = done;
@@ -3122,7 +3131,14 @@ fn xy(lp: LPARAM) -> (f32, f32) {
     ((lp.0 as i16) as f32, ((lp.0 >> 16) as i16) as f32)
 }
 
+fn touch_tap(distance: f32, dpi: f32) -> bool {
+    distance <= 12.0 * dpi
+}
+
 unsafe extern "system" fn panel_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    if let Some(result) = crate::touch::handle_message(hwnd, msg, wp, lp, panel_proc, false) {
+        return result;
+    }
     match msg {
         WM_DISPLAYCHANGE => {
             let _ = PostMessageW(Some(hwnd), WM_CLOSE_CC, WPARAM(0), LPARAM(0));
@@ -3146,6 +3162,7 @@ unsafe extern "system" fn panel_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARA
             let (x, y) = pxy(lp);
             with(|c| {
                 c.pick_up = None;
+                c.pressed_control = None;
                 if c.closing {
                     return;
                 }
@@ -3193,7 +3210,7 @@ unsafe extern "system" fn panel_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARA
                     SetCapture(hwnd);
                     c.set_slider(i, x, y, true);
                 } else {
-                    c.click(i, x, y);
+                    c.pressed_control = Some((i, x, y));
                 }
             });
             LRESULT(0)
@@ -3288,6 +3305,18 @@ unsafe extern "system" fn panel_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARA
                     let _ = ReleaseCapture();
                     c.end_resize();
                 }
+                if let Some((i, start_x, start_y)) = c.pressed_control.take() {
+                    let dpi = c.panel.as_ref().map(|p| p.dpi).unwrap_or(1.0);
+                    let distance = ((x - start_x).powi(2) + (y - start_y).powi(2)).sqrt();
+                    let inside = c
+                        .panel
+                        .as_ref()
+                        .and_then(|p| p.mods.get(i))
+                        .is_some_and(|m| hit(m.rect, x, y));
+                    if !c.closing && !c.edit && touch_tap(distance, dpi) && inside {
+                        c.click(i, x, y);
+                    }
+                }
                 if let Some(i) = c.pick_up.take() {
                     if !c.closing
                         && c.panel
@@ -3306,6 +3335,9 @@ unsafe extern "system" fn panel_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARA
 }
 
 unsafe extern "system" fn gallery_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    if let Some(result) = crate::touch::handle_message(hwnd, msg, wp, lp, gallery_proc, true) {
+        return result;
+    }
     match msg {
         WM_MOUSEMOVE => {
             let (x, y) = xy(lp);
@@ -3338,6 +3370,14 @@ unsafe extern "system" fn gallery_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPA
             let (x, y) = xy(lp);
             with(|c| {
                 let Some(g) = c.gallery.as_ref() else { return };
+                if hit(g.search, x, y) {
+                    let _ = SetForegroundWindow(hwnd);
+                    let _ = SetFocus(Some(hwnd));
+                    if crate::touch::is_synthetic_mouse() {
+                        crate::touch::show_keyboard(hwnd);
+                    }
+                    return;
+                }
                 if hit(g.done, x, y) {
                     c.leave_edit();
                     return;
@@ -3399,7 +3439,7 @@ unsafe extern "system" fn gallery_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPA
 
 #[cfg(test)]
 mod placement_tests {
-    use super::{gallery_rect, panel_scale, sound_tile_opens_mixer};
+    use super::{gallery_rect, panel_scale, sound_tile_opens_mixer, touch_tap};
     use azr_core::controls::Kind;
     use windows::Win32::Foundation::RECT;
 
@@ -3407,6 +3447,13 @@ mod placement_tests {
     fn clicking_sound_tile_opens_mixer_without_requiring_small_button() {
         assert!(sound_tile_opens_mixer(Kind::Sound));
         assert!(!sound_tile_opens_mixer(Kind::Display));
+    }
+
+    #[test]
+    fn touch_tap_accepts_small_dpi_scaled_movement_only() {
+        assert!(touch_tap(10.0, 1.0));
+        assert!(!touch_tap(13.0, 1.0));
+        assert!(touch_tap(17.0, 1.5));
     }
 
     #[test]

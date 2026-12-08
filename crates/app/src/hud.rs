@@ -83,6 +83,9 @@ fn xy_y(lp: LPARAM) -> f32 {
 }
 
 unsafe extern "system" fn bar_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    if let Some(result) = crate::touch::handle_message(h, m, w, l, bar_proc, false) {
+        return result;
+    }
     let ctl = HWND(CTL.load(Ordering::Relaxed) as *mut _);
     let idx = GetWindowLongPtrW(h, GWLP_USERDATA) as usize;
     let post = |kind: usize, y: f32| {

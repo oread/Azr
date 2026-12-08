@@ -54,6 +54,7 @@ const WM_AFTERDROP: u32 = WM_APP + 20;
 const WM_DOWNLOAD: u32 = WM_APP + 21;
 const WM_AGENDA: u32 = WM_APP + 23;
 const WM_SEND: u32 = WM_APP + 24;
+const WM_NOTIFICATION: u32 = WM_APP + 25;
 
 const T_DWELL: usize = 1;
 const T_LEAVE: usize = 2;
@@ -76,6 +77,8 @@ const T_DLDONE: usize = 18;
 const T_SEND: usize = 19;
 const T_SENDDONE: usize = 20;
 const T_TESTSEND: usize = 21;
+const T_NOTIFICATION: usize = 22;
+const NOTIFICATION_LINGER_MS: u32 = 7_000;
 const SEND_IDLE: std::time::Duration = std::time::Duration::from_secs(15 * 60);
 
 struct SendSess {
@@ -289,6 +292,8 @@ pub struct Notch {
     cal_events: Option<(views::Date, Option<Vec<azr_platform::agenda::Event>>)>,
     send: Option<SendSess>,
     send_err: bool,
+    notifications: azr_platform::notifications::Watch,
+    notification: Option<azr_platform::notifications::Notification>,
     media_app: String,
     app_icons: std::collections::HashMap<String, Option<CompositionDrawingSurface>>,
     vis: Vis,
@@ -330,6 +335,7 @@ impl Notch {
                 Some(hi),
                 None,
             )?;
+            crate::touch::register(hwnd);
             let display = crate::display::selected();
             let dpi = display.dpi() * crate::prefs::ui_scale();
             let screen_w = display.size().0;
@@ -446,6 +452,11 @@ impl Notch {
                 agenda: None,
                 send: None,
                 send_err: false,
+                notifications: {
+                    let hw = hwnd.0 as isize;
+                    azr_platform::notifications::spawn(move || post(hw, WM_NOTIFICATION))
+                },
+                notification: None,
                 cal_events: None,
                 media_app: String::new(),
                 app_icons: std::collections::HashMap::new(),
@@ -511,6 +522,7 @@ impl Notch {
     fn live(&self) -> Live {
         let running = self.timer.phase == Phase::Running;
         Live {
+            notification: self.notification.is_some(),
             media: self.has_media,
             playing: self.playing,
             lyric_line: self.lyr.as_ref().is_some_and(|l| l.synced),
@@ -727,6 +739,7 @@ impl Notch {
                     azr_core::notch::download::DONE_LINGER_MS,
                 );
             }
+
             changed = true;
         }
         if changed {
@@ -744,6 +757,19 @@ impl Notch {
             }
             self.refresh();
         }
+    }
+
+    fn on_notification(&mut self) {
+        let Some(notification) = self.notifications.snapshots.try_iter().last() else {
+            return;
+        };
+        self.notification = Some(notification);
+        if matches!(self.mode, Mode::Open(_)) {
+            self.dispatch(Event::Escape);
+        }
+        timer(self.hwnd, T_NOTIFICATION, NOTIFICATION_LINGER_MS);
+        self.refresh();
+        self.update_visibility();
     }
 
     fn download_view<'a>(
@@ -1099,6 +1125,7 @@ impl Notch {
             0
         };
         let d = Data {
+            notification: self.notification.as_ref(),
             battery: self.battery,
             timer: &self.timer,
             now_ms,
@@ -1779,6 +1806,14 @@ impl Notch {
     }
 
     fn on_click(&mut self, x: f32, y: f32) {
+        if self.notification.is_some() {
+            self.notification = None;
+            kill(self.hwnd, T_NOTIFICATION);
+            azr_platform::launch::open("ms-actioncenter:");
+            self.refresh();
+            self.update_visibility();
+            return;
+        }
         if !matches!(self.mode, Mode::Open(_)) && !self.on_media_button(x, y) {
             kill(self.hwnd, T_DWELL);
             self.dispatch(Event::Click);
@@ -1919,7 +1954,10 @@ impl Notch {
     }
 
     fn interacting(&self) -> bool {
-        self.tracking || matches!(self.mode, Mode::Open(_) | Mode::Drop) || self.grace
+        self.tracking
+            || self.notification.is_some()
+            || matches!(self.mode, Mode::Open(_) | Mode::Drop)
+            || self.grace
     }
 
     fn update_visibility(&mut self) {
@@ -2188,6 +2226,11 @@ impl Notch {
                 kill(self.hwnd, T_SENDDONE);
                 self.refresh();
             }
+            T_NOTIFICATION => {
+                self.notification = None;
+                self.refresh();
+                self.update_visibility();
+            }
             T_TESTSEND => {
                 kill(self.hwnd, T_TESTSEND);
                 if let Ok(p) = std::env::var("AZR_TEST_SEND") {
@@ -2274,6 +2317,9 @@ fn xy(lp: LPARAM) -> (f32, f32) {
 }
 
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    if let Some(result) = crate::touch::handle_message(hwnd, msg, wp, lp, proc, false) {
+        return result;
+    }
     match msg {
         WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
         WM_LBUTTONDOWN => {
@@ -2314,6 +2360,10 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
         }
         WM_SEND => {
             with(hwnd, |d| d.on_send());
+            LRESULT(0)
+        }
+        WM_NOTIFICATION => {
+            with(hwnd, |d| d.on_notification());
             LRESULT(0)
         }
         WM_DND => {

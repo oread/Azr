@@ -1660,6 +1660,9 @@ unsafe extern "system" fn fly_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
 }
 
 unsafe extern "system" fn strip_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    if let Some(result) = crate::touch::handle_message(hwnd, msg, wp, lp, strip_proc, false) {
+        return result;
+    }
     let (x, y) = ((lp.0 as i16) as f32, ((lp.0 >> 16) as i16) as f32);
     match msg {
         WM_MOUSEMOVE => {

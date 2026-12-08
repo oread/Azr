@@ -55,6 +55,24 @@ fn embed_icon() {
     }
     let data = std::fs::read(&ico).expect("assets/azr.ico tidak terbaca");
     let out = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("Azr_icon.res");
+    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("gnu") {
+        let rc = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("Azr_icon.rc");
+        let ico_arg = ico.display().to_string().replace('\\', "/");
+        std::fs::write(&rc, format!("IDI_ICON1 ICON \"{}\"\n", ico_arg))
+            .expect("gagal menulis Azr_icon.rc");
+        let object = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("Azr_icon.o");
+        let status = std::process::Command::new("windres")
+            .arg(&rc)
+            .arg("-O")
+            .arg("coff")
+            .arg("-o")
+            .arg(&object)
+            .status()
+            .expect("windres tidak tersedia");
+        assert!(status.success(), "windres gagal membuat resource");
+        println!("cargo:rustc-link-arg-bins={}", object.display());
+        return;
+    }
     std::fs::write(&out, ico_to_res(&data, 1)).expect("gagal menulis Azr_icon.res");
     println!("cargo:rustc-link-arg-bins={}", out.display());
 }

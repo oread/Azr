@@ -24,4 +24,5 @@ features = [
   "Win32_Media_KernelStreaming",
   "ApplicationModel_Appointments", "Win32_System_Time", "Networking_Connectivity",
   "Win32_Security_Cryptography", "Win32_Globalization", "Win32_System_Ole",
+  "ApplicationModel", "UI_Notifications_Management",
 ]

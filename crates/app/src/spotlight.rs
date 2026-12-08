@@ -20,8 +20,8 @@ use windows::Win32::Graphics::Gdi::{CreateRectRgn, SetWindowRgn};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT, VK_BACK, VK_CONTROL, VK_DELETE,
-    VK_DOWN, VK_ESCAPE, VK_LEFT, VK_RETURN, VK_RIGHT, VK_SPACE, VK_TAB, VK_UP,
+    GetKeyState, SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT, VK_BACK, VK_CONTROL,
+    VK_DELETE, VK_DOWN, VK_ESCAPE, VK_LEFT, VK_RETURN, VK_RIGHT, VK_SPACE, VK_TAB, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::UI::Color;
@@ -97,6 +97,8 @@ struct Row {
 
 #[derive(Clone, Copy, PartialEq)]
 enum HitKind {
+    Input,
+    Keyboard,
     Mode(Mode),
     Filter(Filter),
     Cat(Option<Cat>),
@@ -1730,6 +1732,32 @@ impl Spot {
         let px = (21.0 * d).round() as i32;
         let tx = 52.0 * d;
         let right_pad = 70.0 * d;
+        let keyboard: Rect = (w - 82.0 * d, cy - 14.0 * d, 28.0 * d, 28.0 * d);
+        self.rect(
+            &body,
+            keyboard,
+            14.0 * d,
+            Color {
+                A: 22,
+                R: fg[0],
+                G: fg[1],
+                B: fg[2],
+            },
+        );
+        self.glyph(
+            &body,
+            "\u{E765}",
+            keyboard.0 + 14.0 * d,
+            cy,
+            13.0 * d,
+            fg,
+            0.8,
+        );
+        self.hits.push((keyboard, HitKind::Keyboard));
+        self.hits.push((
+            (tx, 0.0, (w - tx - right_pad).max(1.0), g.h),
+            HitKind::Input,
+        ));
         if self.query.is_empty() {
             self.text(
                 &body,
@@ -3011,6 +3039,20 @@ unsafe extern "system" fn spot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                     return Run::Nothing;
                 };
                 match k {
+                    HitKind::Keyboard => {
+                        let _ = SetForegroundWindow(hwnd);
+                        let _ = SetFocus(Some(hwnd));
+                        crate::touch::show_keyboard(hwnd);
+                        Run::Nothing
+                    }
+                    HitKind::Input => {
+                        let _ = SetForegroundWindow(hwnd);
+                        let _ = SetFocus(Some(hwnd));
+                        if crate::touch::is_synthetic_mouse() {
+                            crate::touch::show_keyboard(hwnd);
+                        }
+                        Run::Nothing
+                    }
                     HitKind::Mode(m) => {
                         s.set_mode(m);
                         Run::Nothing

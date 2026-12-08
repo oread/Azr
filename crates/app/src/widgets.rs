@@ -13,9 +13,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use windows::core::w;
 use windows::Foundation::TimeSpan;
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Graphics::Gdi::ClientToScreen;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    ReleaseCapture, SetCapture, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT, VK_BACK, VK_ESCAPE,
+    ReleaseCapture, SetCapture, SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT, VK_BACK,
+    VK_ESCAPE,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::UI::Color;
@@ -77,6 +79,7 @@ struct Gallery {
     query: String,
     cards: Vec<(Kind, Rect)>,
     cats: Vec<(Option<Category>, Rect)>,
+    search: Rect,
     done: Rect,
     conts: Vec<(Rect, ContainerVisual, f32)>,
     hover: Option<usize>,
@@ -174,6 +177,20 @@ fn cursor() -> (i32, i32) {
         let _ = GetCursorPos(&mut p);
     }
     (p.x, p.y)
+}
+
+fn pointer_screen(hwnd: HWND, lp: LPARAM) -> (i32, i32) {
+    if !crate::touch::is_synthetic_mouse() {
+        return cursor();
+    }
+    let mut point = POINT {
+        x: lp.0 as i16 as i32,
+        y: (lp.0 >> 16) as i16 as i32,
+    };
+    unsafe {
+        let _ = ClientToScreen(hwnd, &mut point);
+    }
+    (point.x, point.y)
 }
 
 fn hit(r: Rect, x: f32, y: f32) -> bool {
@@ -1738,6 +1755,7 @@ impl Mgr {
             query: String::new(),
             cards: vec![],
             cats: vec![],
+            search: (0.0, 0.0, 0.0, 0.0),
             done: (0.0, 0.0, 0.0, 0.0),
             conts: vec![],
             hover: None,
@@ -1822,6 +1840,9 @@ impl Mgr {
         let mut conts: Vec<(Rect, ContainerVisual, f32)> = Vec::new();
         let _ = self.rr(&content, (side, 0.0, 1.0, gh), 0.0, col(fg, 26));
         let sb: Rect = (14.0 * d, 16.0 * d, side - 28.0 * d, 30.0 * d);
+        if let Some(g) = self.gallery.as_mut() {
+            g.search = sb;
+        }
         let _ = self.rr(&content, sb, 9.0 * d, col(fg, 22));
         self.glyph(
             &content,
@@ -2143,6 +2164,9 @@ unsafe extern "system" fn ctl_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
 }
 
 unsafe extern "system" fn widget_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    if let Some(result) = crate::touch::handle_message(hwnd, msg, wp, lp, widget_proc, false) {
+        return result;
+    }
     match msg {
         WM_DISPLAYCHANGE | WM_DPICHANGED => {
             with(|m| {
@@ -2168,7 +2192,7 @@ unsafe extern "system" fn widget_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
                     m.remove(i);
                     return;
                 }
-                let c = cursor();
+                let c = pointer_screen(hwnd, lp);
                 let pos = m.list[i].pos;
                 m.drag = Some(Drag {
                     idx: i,
@@ -2184,7 +2208,7 @@ unsafe extern "system" fn widget_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
             with(|m| {
                 let Some(i) = m.index_of(hwnd) else { return };
                 if let Some(dg) = m.drag.as_ref().filter(|dg| dg.idx == i) {
-                    let c = cursor();
+                    let c = pointer_screen(hwnd, lp);
                     let (grab, start, moved) = (dg.grab, dg.start, dg.moved);
                     if !moved && ((c.0 - start.0).abs() > 4 || (c.1 - start.1).abs() > 4) {
                         if let Some(dg) = m.drag.as_mut() {
@@ -2254,11 +2278,22 @@ unsafe extern "system" fn slot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
 }
 
 unsafe extern "system" fn gallery_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    if let Some(result) = crate::touch::handle_message(hwnd, msg, wp, lp, gallery_proc, true) {
+        return result;
+    }
     match msg {
         WM_LBUTTONDOWN => {
             let (x, y) = xy(lp);
             with(|m| {
                 let Some(g) = m.gallery.as_ref() else { return };
+                if hit(g.search, x, y) {
+                    let _ = SetForegroundWindow(hwnd);
+                    let _ = SetFocus(Some(hwnd));
+                    if crate::touch::is_synthetic_mouse() {
+                        crate::touch::show_keyboard(hwnd);
+                    }
+                    return;
+                }
                 if hit(g.done, x, y) {
                     m.close_gallery();
                     return;
@@ -2272,7 +2307,7 @@ unsafe extern "system" fn gallery_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPA
                 }
                 if let Some(k) = g.cards.iter().find(|(_, r)| hit(*r, x, y)).map(|(k, _)| *k) {
                     if let Some(g) = m.gallery.as_mut() {
-                        g.press = Some((k, cursor()));
+                        g.press = Some((k, pointer_screen(hwnd, lp)));
                     }
                     SetCapture(hwnd);
                 }
@@ -2282,7 +2317,7 @@ unsafe extern "system" fn gallery_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPA
         WM_MOUSEMOVE => {
             let (x, y) = xy(lp);
             with(|m| {
-                let c = cursor();
+                let c = pointer_screen(hwnd, lp);
                 if let Some(dg) = m.drag.as_ref() {
                     let (i, grab) = (dg.idx, dg.grab);
                     m.drag_to(i, (c.0 - grab.0, c.1 - grab.1));

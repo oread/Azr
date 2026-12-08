@@ -66,6 +66,7 @@ impl Popup {
                 Some(hi),
                 None,
             )?;
+            crate::touch::register(hwnd);
             let surface = attach(comp, hwnd, (10.0, 10.0))?;
             let panel = GlassPanel::new(comp, &surface.root, glass)?;
             let content = comp.CreateContainerVisual()?;

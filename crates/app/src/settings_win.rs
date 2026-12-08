@@ -3500,6 +3500,9 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                     });
                     let _ = SetForegroundWindow(hwnd);
                     let _ = SetFocus(Some(hwnd));
+                    if crate::touch::is_synthetic_mouse() {
+                        crate::touch::show_keyboard(hwnd);
+                    }
                 }
                 Some(Action::NotchIdle(v)) => prefs::update(|s| s.notch_idle = v),
                 Some(Action::LyricsCompact) => {
@@ -3557,6 +3560,9 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                     });
                     let _ = SetForegroundWindow(hwnd);
                     let _ = SetFocus(Some(hwnd));
+                    if crate::touch::is_synthetic_mouse() {
+                        crate::touch::show_keyboard(hwnd);
+                    }
                 }
                 Some(Action::Search) => {
                     with_win(|w| {
@@ -3565,6 +3571,9 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                     });
                     let _ = SetForegroundWindow(hwnd);
                     let _ = SetFocus(Some(hwnd));
+                    if crate::touch::is_synthetic_mouse() {
+                        crate::touch::show_keyboard(hwnd);
+                    }
                 }
                 Some(Action::Back) => {
                     with_win(|w| {

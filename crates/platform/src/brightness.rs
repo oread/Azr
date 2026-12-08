@@ -132,6 +132,34 @@ fn read(con: &WMIConnection) -> Option<u8> {
         .map(|c| c.current_brightness.min(100))
 }
 
+fn store_changed(value: u8) -> bool {
+    let value = value.min(100) as i32;
+    let previous = LEVEL.swap(value, Ordering::Relaxed);
+    brightness_changed(previous, value)
+}
+
+fn brightness_changed(previous: i32, current: i32) -> bool {
+    previous != current
+}
+
+#[cfg(test)]
+mod tests {
+    use super::brightness_changed;
+
+    #[test]
+    fn repeated_brightness_does_not_report_a_change() {
+        assert!(!brightness_changed(50, 50));
+        assert!(!brightness_changed(-1, -1));
+    }
+
+    #[test]
+    fn brightness_change_is_reported_once() {
+        assert!(brightness_changed(-1, 40));
+        assert!(brightness_changed(40, 55));
+        assert!(!brightness_changed(55, 55));
+    }
+}
+
 pub fn spawn(notify: impl Fn() + Send + Sync + 'static) -> Brightness {
     let (tx, rx) = channel::<Cmd>();
     let notify: std::sync::Arc<dyn Fn() + Send + Sync> = std::sync::Arc::new(notify);
@@ -144,7 +172,6 @@ pub fn spawn(notify: impl Fn() + Send + Sync + 'static) -> Brightness {
         };
         if let Some(v) = read(&con) {
             LEVEL.store(v as i32, Ordering::Relaxed);
-            n1();
         } else {
             crate::log::line("brightness", "panel tidak mendukung kecerahan WMI");
             return;
@@ -160,8 +187,9 @@ pub fn spawn(notify: impl Fn() + Send + Sync + 'static) -> Brightness {
                         .map(|m| m.path);
                     if let Some(path) = path {
                         if set(&con, &path, p) {
-                            LEVEL.store(p as i32, Ordering::Relaxed);
-                            n1();
+                            if store_changed(p) {
+                                n1();
+                            }
                         } else {
                             crate::log::line("brightness", "set gagal (semua varian)");
                         }
@@ -169,15 +197,15 @@ pub fn spawn(notify: impl Fn() + Send + Sync + 'static) -> Brightness {
                 }
                 Cmd::Refresh => {
                     if let Some(v) = read(&con) {
-                        LEVEL.store(v as i32, Ordering::Relaxed);
-                        n1();
+                        if store_changed(v) {
+                            n1();
+                        }
                     }
                 }
             }
         }
     });
 
-    let n2 = notify;
     std::thread::spawn(move || {
         let Ok(com) = COMLibrary::new() else { return };
         let Ok(con) = WMIConnection::with_namespace_path("root\\WMI", com) else {
@@ -189,8 +217,7 @@ pub fn spawn(notify: impl Fn() + Send + Sync + 'static) -> Brightness {
         };
         for ev in events {
             let Ok(ev) = ev else { break };
-            LEVEL.store(ev.brightness.min(100) as i32, Ordering::Relaxed);
-            n2();
+            store_changed(ev.brightness.min(100));
         }
     });
     Brightness { commands: tx }
